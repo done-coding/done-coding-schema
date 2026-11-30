@@ -4,12 +4,14 @@
 
 > 领域清单唯一真源；治理工具从本表第一列解析合法的 `modules` 取值。路径下出现第一份实现代码时把状态改为 `active`。
 
-| 模块 | 类型 | 一行摘要 | status | paths |
-|---|---|---|---|---|
-| `definition` | 垂直 | 通用接口结构的定义与样例：一个结构一份 JSON Schema，各带合法与不合法样例 | active | `schemas/` |
-| `toolchain` | 垂直 | 生成与检查：由定义生成各语言代码，核对生成物与定义一致、各包版本一致 | active | `scripts/` |
-| `npm-package` | 垂直 | npm 包：生成的 TS 类型连同定义文件一起导出 | active | `packages/` |
-| `pypi-package` | 垂直 | PyPI 包：生成的 Pydantic 模型 | active | `python/` |
+| 模块 | 类型 | 一行摘要 | status | paths | 验证命令 | 依赖 |
+|---|---|---|---|---|---|---|
+| `definition` | 垂直 | 通用接口结构的定义与样例：一个结构一份 JSON Schema，各带合法与不合法样例 | active | `schemas/` | `pnpm check:examples` | 无 |
+| `toolchain` | 垂直 | 生成与检查：由定义生成各语言代码，核对生成物与定义一致、各包版本一致 | active | `scripts/` | `pnpm check:generated && pnpm check:versions && pnpm check:license` | `definition`（生成与检查脚本读 `schemas/` 的定义） |
+| `npm-package` | 垂直 | npm 包：生成的 TS 类型连同定义文件一起导出 | active | `packages/` | `pnpm -F @done-coding/schema-api typecheck && pnpm -F @done-coding/schema-api exec vitest run && pnpm check:bundle` | 无 |
+| `pypi-package` | 垂直 | PyPI 包：生成的 Pydantic 模型 | active | `python/` | `pnpm check:python && pnpm check:wheel`（需要 uv） | `definition`（测试读仓根 `schemas/` 与 `schemas/examples/`） |
+
+全量验证：`pnpm check`，约 10 秒，不含连库测试；包含上面四条。发布前另跑 `pnpm check:min-versions`（在最低支持版本的临时环境里重跑 Python 测试），不在全量里。
 
 无横向（调度）领域。
 
