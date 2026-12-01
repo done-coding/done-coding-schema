@@ -1,0 +1,106 @@
+# ============================================================
+# 工作流名称：Check
+# 触发条件：推送到 master，或有合并请求（PR）时
+# 核心流程：装环境 → 按锁文件装依赖 → 列出随包交付的依赖的许可证（只打印）→ pnpm check
+# 只改 Markdown（文档与规则文件）的提交不触发，见 paths-ignore
+# 与发版工作流 oidc-release.yml 相互独立，不改动它
+# pnpm check:min-versions（最低支持版本上重跑 Python 测试）不在这里跑：
+#   它要另建临时环境、装最低版本依赖，耗时较长，由发版工作流在上传前跑
+# ============================================================
+
+name: Check
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - "**/*.md"
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+
+# ------------------------------------------------------------
+# 版本与发版工作流 oidc-release.yml 保持一致：
+#   Node 取它 env 里的 NODE_VERSION；
+#   pnpm 不写版本，由 pnpm/action-setup 读仓根 package.json 的 packageManager（与发版工作流同）；
+#   uv 取它 env 里的 UV_VERSION（python/uv.lock 由 uv 管理）。
+# ------------------------------------------------------------
+env:
+  NODE_VERSION: "22"
+  UV_VERSION: "0.11.32"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      # pnpm check 里的 Python 测试与 wheel 检查经 uv 运行，按 python/uv.lock 装依赖
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 只打印，不影响结果。
+      # npm 包：随包发布的是 dependencies，--prod 只列这些（目前没有，会打印没有找到）。
+      # Python 包：列出运行时依赖（pyproject 的 dependencies 及其传递依赖，不含 dev 组与 extra）的许可证。
+      - name: List licenses of published dependencies
+        continue-on-error: true
+        run: |
+          pnpm licenses list --prod
+          uv run --project python --frozen python - <<'EOF'
+          import importlib.metadata as md
+          import re
+
+          root = "done-coding-schema-api"
+          seen, todo, rows = set(), [root], []
+          while todo:
+              name = todo.pop()
+              key = re.sub(r"[-_.]+", "-", name).lower()
+              if key in seen:
+                  continue
+              seen.add(key)
+              try:
+                  dist = md.distribution(name)
+              except md.PackageNotFoundError:
+                  continue
+              for req in dist.requires or []:
+                  spec, _, marker = req.partition(";")
+                  if "extra" in marker:
+                      continue
+                  todo.append(re.match(r"[A-Za-z0-9._-]+", spec.strip()).group(0))
+              if key == root:
+                  continue
+              meta = dist.metadata
+              lic = meta.get("License-Expression") or (meta.get("License") or "").strip()
+              if not lic or "\n" in lic:
+                  classifiers = [c.split(" :: ")[-1] for c in meta.get_all("Classifier") or [] if c.startswith("License ::")]
+                  lic = ", ".join(classifiers) or (lic.splitlines()[0] if lic else "未声明")
+              rows.append(f"{meta['Name']} {dist.version}: {lic}")
+          print("Python 包运行时依赖的许可证：")
+          print("\n".join(sorted(rows, key=str.lower)))
+          EOF
+
+      - name: Check
+        run: pnpm check
