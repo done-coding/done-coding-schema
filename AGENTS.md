@@ -14,6 +14,7 @@
 |---|---|
 | 安装依赖 | `pnpm install`（仅允许 pnpm）；Python 包另需 `uv sync --project python` |
 | 由定义生成各语言代码 | `pnpm gen` |
+| 测试 | `pnpm test`（样例校验、npm 包与 Python 包的测试） |
 | 全部检查 | `pnpm check`（样例校验、生成物一致、版本一致、许可证副本一致、类型检查、两语言测试、构建产物） |
 | changelog | `pnpm log` |
 

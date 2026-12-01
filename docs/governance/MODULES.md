@@ -11,7 +11,7 @@
 | `npm-package` | 垂直 | npm 包：生成的 TS 类型连同定义文件一起导出 | active | `packages/` | `pnpm -F @done-coding/schema-api typecheck && pnpm -F @done-coding/schema-api exec vitest run && pnpm check:bundle` | 无 |
 | `pypi-package` | 垂直 | PyPI 包：生成的 Pydantic 模型 | active | `python/` | `pnpm check:python && pnpm check:wheel`（需要 uv） | `definition`（测试读仓根 `schemas/` 与 `schemas/examples/`） |
 
-全量验证：`pnpm check`，约 10 秒，不含连库测试；包含上面四条。发布前另跑 `pnpm check:min-versions`（在最低支持版本的临时环境里重跑 Python 测试），不在全量里。
+全量验证：`pnpm check`，约 15 秒，不含连库测试；包含上面四条。只跑测试（样例校验、npm 包与 Python 包的测试，不做一致性检查与构建）：`pnpm test`，约 3 秒。发布前另跑 `pnpm check:min-versions`（在最低支持版本的临时环境里重跑 Python 测试），不在全量里。
 
 无横向（调度）领域。
 
